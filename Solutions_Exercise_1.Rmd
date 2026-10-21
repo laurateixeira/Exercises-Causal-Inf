@@ -1,0 +1,495 @@
+---
+title: "Exercise 1 Solutions"
+author: ""
+output:
+  html_document:
+    toc: true
+    toc_depth: 2
+    number_sections: false
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
+```
+
+```{r}
+# Libraries
+library(tidyverse)
+library(ggdag)
+
+```
+
+```{r}
+#Import observed data
+
+data <- readRDS("EX1_Data_Observed.RDS")
+
+```
+
+## a) Causal structure
+
+Draw a directed acyclic graph (DAG) representing the assumed relationships among $X_1$, $X_2$, $X_3$, $A$, and $Y$. Based on the DAG:
+
+```{r}
+
+dagify(
+  A ~ X1 + X2 + X3,
+  Y ~ X1 + X2 + X3,
+  Y ~ A,
+  exposure = "A",
+  outcome = "Y",
+  coords = list(
+    x = c(X1 = 0, X2 = 2, X3 = 4, A = 1, Y = 3),
+    y = c(X1 = 3, X2 = 3, X3 = 3, A = 0, Y = 0)
+  )
+) %>%
+  ggdag() +
+  theme_dag()
+
+```
+
+
+> **Question 1.** Identify the causal effect of interest.
+
+**1.** The causal effect of interest is represented by the edge $A \rightarrow Y$, i.e the effect of the treatment (initiation of antihypertensive medication) on the outcome (occurrence of a cardiovascular event within one year)
+
+
+> **Question 2.** Identify the variable(s) that need to be adjusted for to estimate this effect. Identify the confounder(s), if any.
+
+**2.** Since the covariates $X_1$,$X_2$ and $X_3$ affect both the treatment assignment and the outcome, they need to be adjusted for. Thus, $X_1$,$X_2$ and $X_3$ are confounders.
+
+
+> **Question 3.** Explain why comparing the observed outcome between treated and untreated individuals without adjustment may not estimate the causal effect of treatment.
+
+**3.** Because the treatment each individual received was not randomly assigned. In this case, simply comparing the observed outcomes between the two groups does not provide information only about the treatment effect, but also includes a component due to differences between the groups arising from different distributions of the covariates.
+
+
+## b) Assumptions
+
+Consider the three main assumptions required to identify the causal effect from the observed data: **consistency**, **conditional exchangeability**, and **positivity**. For each assumption:
+
+> **Question 1.** State each assumption formally using potential-outcome notation where appropriate.
+
+**1.** Consistency: if $A = a$ then $Y^a = Y$
+
+Conditional exchangeability: $Y \perp\!\!\!\perp A\mid X_1,X_2,X_3$
+
+Positivity: $0<P(A = a \mid \mathbf{X} = \mathbf{x})<1$ for every $a$ and $\mathbf{x}$ 
+
+
+> **Question 2.** Explain the meaning of each assumption in the context of this specific study.
+
+**2.** Consistency: The observed outcome under medication use corresponds to the potential outcome.
+
+Conditional exchangeability: The outcome is independent of treatment assignment, conditional on the baseline covariates. Another way to interpret this is that there is no unmeasured confounding, meaning that we are considering all the covariates necessary to analyze the causal effect of the medication on the occurrence of a cardiovascular event.
+
+Positivity: All individuals have a non-zero probability of receiving the medication.
+
+
+> **Question 3.** Briefly describe what could constitute a violation of each assumption.
+
+**3.** Consistency: There are different versions of the medication or different ways of administering it across patients.
+
+Conditional exchangeability: There is some covariate affecting both treatment assignment and the occurrence of a cardiovascular event that was not considered.
+
+Positivity: There is a subgroup of patients who never receive the medication or who always receive it.
+
+
+
+## c) Target estimand
+
+Let $Y^1$ and $Y^0$ denote the potential outcomes under treatment and no treatment, respectively. The target estimand is the average treatment effect: \[\mathrm{ATE}=E[Y^1-Y^0]=E[Y^1]-E[Y^0].\] Answer the following questions:
+
+> **Question 1.** What does the ATE represent in this particular problem?
+
+**1.** The difference between the probability of experiencing a cardiovascular event within one year if everyone in the population received the medication and the probability of experiencing the event if no one received it. If the medication has a protective effect, a negative ATE is expected.
+
+
+> **Question 2.** Why can the ATE not generally be calculated directly from observational data?
+
+**2.** Because observational data generally contain confounders, that is, covariates associated with both the treatment and the outcome of interest. If these are not accounted for, the estimated effect will not be the causal effect we want to study.
+
+> **Question 3.** Calculate the crude difference in the observed outcome proportion between treated and untreated individuals, $E[Y\mid A=1]-E[Y\mid A=0]$. Is this quantity necessarily equal to the ATE? Explain.
+
+**3.**
+
+```{r}
+data_treated <- data %>% filter(A==1)
+data_untreated <- data %>% filter(A==0)
+
+
+round(mean(data_treated$Y_Observed) - mean(data_untreated$Y_Observed),4)
+
+```
+No, because this value does not account for the confounders $X_1, X_2, X_3$.
+
+
+## d) Estimating the propensity score
+
+The propensity score is defined as $e(\mathbf X)=P(A=1\mid\mathbf X)$, where $\mathbf X=(X_1,X_2,X_3)$. Using the observed data:
+
+> **Question 1.** Fit a logistic regression model for treatment assignment using the baseline covariates as predictors.
+
+**1.**
+
+```{r}
+# Fitting a logistic regression for treatment assignment
+model_treatment <- glm(A ~ X1 +X2 + X3, family = binomial, data = data)
+
+summary(model_treatment)
+
+```
+
+
+> **Question 2.** Obtain the estimated propensity score $\hat e(\mathbf X_i)$ for every individual.
+
+**2.**
+
+```{r}
+# Obtain the propensity score for every individual
+
+data$propensity_score <- model_treatment$fitted.values
+
+hist(data$propensity_score)
+
+```
+
+
+> **Question 3.** Summarize the distribution of the estimated propensity scores separately for treated and untreated individuals.
+
+**3.**
+
+```{r}
+
+# treated or untreated data
+
+data_treated <- data %>% filter(A==1)
+data_untreated <- data %>% filter(A==0)
+
+# Summarize the estimated propensity scores
+
+cat("Treated individuals propensity scores: ")
+summary(data_treated$propensity_score)
+
+cat("Untreated individuals propensity scores: ")
+summary(data_untreated$propensity_score)
+
+
+```
+
+> **Question 4.** Produce an appropriate visualization showing the propensity-score distributions in the two treatment groups.
+
+**4.**
+
+```{r}
+
+# treated or untreated data
+
+data_treated <- data %>% filter(A==1)
+data_untreated <- data %>% filter(A==0)
+
+# visualize the estimated propensity scores
+
+hist(data_treated$propensity_score, main="Estimated propensity scores (treated individuals)")
+
+hist(data_untreated$propensity_score, main="Estimated propensity scores (untreated individuals)")
+
+
+```
+
+
+> **Question 5.** Based on the estimated propensity scores, discuss whether there appears to be adequate overlap between the treatment groups and whether positivity problems may be present.
+
+**5.**
+
+```{r}
+# Visualize the overlap of estimated propensity scores
+
+ggplot(data, aes(x = propensity_score, fill = factor(A))) +
+  geom_density(alpha = 0.4) +
+  scale_fill_manual(
+    values = c("0" = "red", "1" = "#0072B2"),
+    labels = c("Untreated", "Treated"),
+    name = "Treatment"
+  ) +
+  scale_x_continuous(limits = c(0,1)) +
+  labs(
+    title = "Distribution of Estimated Propensity Scores",
+    x = "Estimated propensity score",
+    y = "Density"
+  ) +
+  theme_minimal()
+```
+
+
+In this scenario, there do not appear to be major positivity issues, as most of the estimated propensity scores are not close to the extremes of 0 or 1. There also seems to be adequate overlap between the treated and untreated groups, meaning that individuals with similar estimated probabilities of receiving treatment can be found in both groups. This suggests that, for most individuals, there are comparable individuals in the opposite treatment group. However, this is only an empirical assessment and does not necessarily guarantee that the positivity assumption holds.
+
+
+## e) Constructing inverse probability weights
+
+For estimation of the ATE, define the inverse probability weight for individual $i$ as \[w_i=\frac{A_i}{\hat e(\mathbf X_i)}+\frac{1-A_i}{1-\hat e(\mathbf X_i)}.\] Without using a dedicated IPW package:
+
+> **Question 1.** Calculate the weight for every individual.
+
+**1.**
+
+```{r}
+# Calculating the weights
+
+calculate_weight <- function(A, estimated_prop_score){
+  
+  w = (A/estimated_prop_score)+((1-A)/(1-estimated_prop_score))
+  
+  return(w)
+}
+
+
+weights <- calculate_weight(data$A,data$propensity_score)
+data$IPW <- weights
+
+```
+
+
+> **Question 2.** Explain why treated and untreated individuals receive different forms of the weight.
+
+**2.** The logic behind the weights is the same for both groups: the weight should be 1 divided by the probability of the treatment assignment that the individual actually received. That is, 1/probability of receiving treatment for those who were treated, and 1/probability of not receiving treatment for those who were untreated.
+
+This provides a measure of how unlikely an individual's observed treatment assignment was. For example, if an individual had a low probability of receiving treatment but received it anyway, they will have a high weight, as they represent a larger number of individuals in the population who are not represented in the sample.
+
+> **Question 3.** Summarize the distribution of the weights.
+
+**3.**
+
+```{r}
+summary(data$IPW)
+```
+
+
+> **Question 4.** Visualize the weight distribution and identify whether any individuals receive particularly large weights.
+
+**4.**
+
+```{r}
+hist(data$IPW)
+```
+
+The maximum weight was 6.980, indicating that no individual has a particularly high weight. Most weights are concentrated between 1 and 2.
+
+> **Question 5.** Explain the relationship between extreme propensity scores and extreme inverse probability weights.
+
+**5.** Extreme propensity scores can lead to extreme IPW weights when an individual receives a treatment assignment that the model estimated to be highly unlikely.
+
+
+## f) Checking covariate balance
+
+An important purpose of weighting is to create a pseudo-population in which treatment assignment is no longer associated with the measured confounders. Assess the balance of the baseline covariates between treated and untreated individuals. For each covariate, calculate the standardized mean difference (SMD) before and after weighting:
+
+\[\mathrm{SMD}=\frac{\bar X_1-\bar X_0}{\sqrt{(s_1^2+s_0^2)/2}},\]
+
+where $\bar X_a$ and $s_a^2$ denote the mean and variance of the covariate in treatment group $A=a$, respectively. For the weighted SMD, replace the group means with their weighted counterparts, while keeping the denominator based on the unweighted variances. Produce an appropriate visualization comparing covariate balance before and after weighting.
+
+```{r}
+# function standardized mean difference (SMD) evaluation
+calculate_sdm <- function(covariate, treatment, ipw){
+  
+  if(length(ipw)==1){
+  
+  df <- as.data.frame(cbind(covariate, treatment))
+  
+  treated <- df %>% filter(treatment==1)
+  untreated <- df %>% filter(treatment==0)
+  
+  mean_treated <- mean(treated$covariate)
+  mean_untreated <- mean(untreated$covariate)
+  
+  var_treated <- var(treated$covariate)
+  var_untreated <- var(untreated$covariate)
+  
+  smd <- (mean_treated-mean_untreated)/(sqrt((var_treated+var_untreated)/2))
+  
+  return(smd)
+  }
+  
+  df <- as.data.frame(cbind(covariate, treatment,ipw))
+  
+  treated <- df %>% filter(treatment==1)
+  untreated <- df %>% filter(treatment==0)
+  
+  mean_treated <- weighted.mean(treated$covariate,treated$ipw)
+  mean_untreated <- weighted.mean(untreated$covariate,untreated$ipw)
+  
+  var_treated <- var(treated$covariate)
+  var_untreated <- var(untreated$covariate)
+  
+  smd <- (mean_treated-mean_untreated)/(sqrt((var_treated+var_untreated)/2))
+  
+  return(smd)
+  
+}
+```
+
+
+> **Question 1.** Assess covariate balance before applying the IPW weights.
+
+**1.**
+
+```{r}
+# Before applying the IPW
+
+# X1
+
+SMD_x1 <- calculate_sdm(data$X1,data$A,ipw=F)
+
+# X2
+
+SMD_x2 <- calculate_sdm(data$X2,data$A,ipw=F)
+
+# X3
+
+SMD_x3 <- calculate_sdm(data$X3,data$A,ipw=F)
+
+# Visualize covariate balance - Love Plot
+
+smd_data <- data.frame(
+  Covariate = c("X1", "X2", "X3"),
+  SMD = abs(c(SMD_x1, SMD_x2, SMD_x3))
+)
+
+ggplot(smd_data, aes(x = SMD, y = Covariate)) +
+  geom_point(size = 3, color = "#0072B2") +
+  #geom_vline(xintercept = 0.1, linetype = "dashed", color = "red") +
+  labs(
+    title = "Covariate Balance Before IPW",
+    x = "Absolute Standardized Mean Difference",
+    y = "Covariate"
+  ) +
+  scale_x_continuous(breaks = seq(0.1,0.7,by=0.1),limits = c(0.1,0.7)) +
+  theme_minimal()
+
+```
+
+> **Question 2.** Assess covariate balance after applying the IPW weights.
+
+**2.**
+
+```{r}
+# After applying the IPW
+
+# X1
+
+ipw_SMD_x1 <- calculate_sdm(data$X1,data$A,ipw=data$IPW)
+
+# X2
+
+ipw_SMD_x2 <- calculate_sdm(data$X2,data$A,ipw=data$IPW)
+
+# X3
+
+ipw_SMD_x3 <- calculate_sdm(data$X3,data$A,ipw=data$IPW)
+
+# Visualize covariate balance
+
+smd_data <- data.frame(
+  Covariate = rep(c("X1", "X2", "X3"), 2),
+  SMD = abs(c(SMD_x1, SMD_x2, SMD_x3,
+              ipw_SMD_x1, ipw_SMD_x2, ipw_SMD_x3)),
+  Group = rep(c("Before IPW", "After IPW"), each = 3)
+)
+
+ggplot(smd_data, aes(x = SMD, y = Covariate, color = Group)) +
+  geom_point(size = 3) +
+  geom_line(aes(group = Covariate), color = "grey70") +
+  #geom_vline(xintercept = 0.1, linetype = "dashed", color = "red") +
+  scale_color_manual(values = c("Before IPW" = "#E69F00",
+                                "After IPW" = "#0072B2")) +
+   scale_x_continuous(breaks = seq(0.1,0.7,by=0.1)) +
+  labs(
+    title = "Covariate Balance Before and After IPW",
+    x = "Absolute Standardized Mean Difference",
+    y = "Covariate",
+    color = NULL
+  ) +
+  theme_minimal()
+
+```
+
+> **Additional question.** Does weighting improve the balance of the baseline covariates between the treatment groups? Explain why this is important for estimating the causal effect.
+
+Yes, after applying the weights, the distributions of the covariates appear much more similar between the two groups (treated and untreated). In this way, it is possible to create a hypothetical population in which treatment assignment is no longer associated with the covariates X1, X2, and X3.
+
+## g) Estimating the ATE
+
+Using the inverse probability weights:
+
+> **Question 1.** Estimate the mean counterfactual outcome under treatment, $E[Y^1]$.
+
+**1.**
+
+```{r}
+# logistic model for the outcome considering the weights
+model_outcome <- glm(Y_Observed ~ A,family = binomial,
+                     data = data, weights = IPW)
+
+summary(model_outcome)
+
+EY1 <- predict(model_outcome,
+               newdata = data.frame(A = 1),
+               type = "response")
+
+EY1
+
+```
+
+> **Question 2.** Estimate the mean counterfactual outcome under no treatment, $E[Y^0]$.
+
+**2.**
+
+```{r}
+EY0 <- predict(model_outcome,
+               newdata = data.frame(A = 0),
+               type = "response")
+
+EY0
+```
+
+
+> **Question 3.** Use these estimates to obtain the IPW estimate of the ATE.
+
+**3.**
+
+```{r}
+# Estimated ATE
+
+EY1 - EY0
+```
+```{r}
+# True Simulated ATE
+
+data_counterfactual <- readRDS("EX1_Data_Counterfactual.RDS")
+
+mean(data_counterfactual$Y1) - mean(data_counterfactual$Y0)
+
+```
+> **Final question.** Compare the crude and IPW estimates with the true sample ATE, calculated using the potential outcomes dataset available in `EX1_Data_Counterfactual.RDS`. Discuss why these quantities may differ.
+
+The crude estimate was 0.0029, suggesting a slightly harmful effect of the medication, while the IPW estimate was -0.1329, indicating a protective effect. The true ATE was -0.13, which is very close to the IPW estimate.
+
+This suggests that IPW successfully reduced the confounding bias and allowed to obtain an estimate close to the true causal effect, unlike the crude comparison.
+
+Some differences between the IPW estimate and the true ATE are expected due to sampling variability and estimation uncertainty, since both the propensity score and the outcome model involve estimated parameters.
+
+
+## h) Reflection
+
+Based on this exercise, briefly explain:
+
+**1.** what population the IPW pseudo-population is intended to represent
+
+It is intended to represent a population in which the distribution of baseline covariates (confounders) is balanced across treatment groups. In this way, IPW aims to reproduce an important feature of a randomized controlled trial, where treatment assignment is independent of baseline characteristics.
+
+
+**2.** which parts of the analysis rely on statistical modelling and which parts rely on causal assumptions
+
+The use of IPW to estimate causal effects relies on causal assumptions, particularly conditional exchangeability, which states that the potential outcomes are independent of treatment assignment given the observed covariates. This assumption justifies using the propensity score $P(A=1\mid X)$ to construct weights that adjust for confounding.
+
+Statistical modelling, on the other hand, is involved in estimating the propensity scores through a logistic regression of treatment assignment on the baseline covariates $(A \sim X)$, as well as fitting the weighted logistic regression model for the outcome.
