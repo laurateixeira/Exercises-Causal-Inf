@@ -26,7 +26,37 @@ data <- readRDS("EX1_Data_Observed.RDS")
 
 ```
 
-## a) Causal structure
+## a) Target estimand
+
+Let $Y^1$ and $Y^0$ denote the potential outcomes under treatment and no treatment, respectively. The target estimand is the average treatment effect: \[\mathrm{ATE}=E[Y^1-Y^0]=E[Y^1]-E[Y^0].\] Answer the following questions:
+
+> **Question 1.** What does the ATE represent in this particular problem?
+
+**1.** The difference between the probability of experiencing a cardiovascular event within one year if everyone in the population received the medication and the probability of experiencing the event if no one received it. If the medication has a protective effect, a negative ATE is expected.
+
+
+> **Question 2.** Why can the ATE not generally be calculated directly from observational data?
+
+**2.** For each individual, we only observe the outcome under the treatment actually received, while the other potential outcome remains unobserved. Moreover, observational data generally contain confounders, that is, covariates associated with both the treatment and the outcome of interest. If these are not accounted for, the estimated effect will not be the causal effect we want to study.
+
+
+> **Question 3.** Calculate the crude difference in the observed outcome proportion between treated and untreated individuals, $E[Y\mid A=1]-E[Y\mid A=0]$. Is this quantity necessarily equal to the ATE? Explain.
+
+**3.**
+
+```{r}
+data_treated <- data %>% filter(A==1)
+data_untreated <- data %>% filter(A==0)
+
+
+round(mean(data_treated$Y_Observed) - mean(data_untreated$Y_Observed),4)
+
+```
+No, because this value does not account for the confounders $X_1, X_2, X_3$.
+
+
+
+## b) Causal structure
 
 Draw a directed acyclic graph (DAG) representing the assumed relationships among $X_1$, $X_2$, $X_3$, $A$, and $Y$. Based on the DAG:
 
@@ -49,7 +79,7 @@ dagify(
 ```
 
 
-> **Question 1.** Describe the causal effect of interest.
+> **Question 1.** Describe how the causal effect of interest is represented in the DAG.
 
 **1.** The causal effect of interest is represented by the edge $A \rightarrow Y$, i.e the effect of the treatment (initiation of antihypertensive medication) on the outcome (occurrence of a cardiovascular event within one year)
 
@@ -64,24 +94,24 @@ dagify(
 **3.** Because the treatment each individual received was not randomly assigned. In this case, simply comparing the observed outcomes between the two groups does not provide information only about the treatment effect, but also includes a component due to differences between the groups arising from different distributions of the covariates.
 
 
-## b) Assumptions
+## c) Assumptions
 
-Consider the three main assumptions required to identify the causal effect from the observed data: **consistency**, **conditional exchangeability**, and **positivity**. For each assumption:
+Consider the three main assumptions required to identify the ATE from the observed data: **consistency**, **conditional exchangeability**, and **positivity**. For each assumption:
 
-> **Question 1.** State each assumption formally using potential-outcome notation where appropriate.
+> **Question 1.** State the assumption formally using potential-outcome notation where appropriate.
 
 **1.** Consistency: if $A = a$ then $Y^a = Y$
 
-Conditional exchangeability: $Y \perp\!\!\!\perp A\mid X_1,X_2,X_3$
+Conditional exchangeability: $Y^a \perp\!\!\!\perp A\mid X_1,X_2,X_3$
 
 Positivity: $0<P(A = a \mid \mathbf{X} = \mathbf{x})<1$ for every $a$ and $\mathbf{x}$ 
 
 
-> **Question 2.** Explain the meaning of each assumption in the context of this specific study.
+> **Question 2.** Explain its meaning in the context of this specific study.
 
 **2.** Consistency: The observed outcome under medication use corresponds to the potential outcome.
 
-Conditional exchangeability: The outcome is independent of treatment assignment, conditional on the baseline covariates. Another way to interpret this is that there is no unmeasured confounding, meaning that we are considering all the covariates necessary to analyze the causal effect of the medication on the occurrence of a cardiovascular event.
+Conditional exchangeability: The potential outcome is independent of treatment assignment, conditional on the baseline covariates. Another way to interpret this is that there is no unmeasured confounding, meaning that we are considering all the covariates necessary to analyze the causal effect of the medication on the occurrence of a cardiovascular event.
 
 Positivity: All individuals have a non-zero probability of receiving the medication.
 
@@ -93,35 +123,6 @@ Positivity: All individuals have a non-zero probability of receiving the medicat
 Conditional exchangeability: There is some covariate affecting both treatment assignment and the occurrence of a cardiovascular event that was not considered.
 
 Positivity: There is a subgroup of patients who never receive the medication or who always receive it.
-
-
-
-## c) Target estimand
-
-Let $Y^1$ and $Y^0$ denote the potential outcomes under treatment and no treatment, respectively. The target estimand is the average treatment effect: \[\mathrm{ATE}=E[Y^1-Y^0]=E[Y^1]-E[Y^0].\] Answer the following questions:
-
-> **Question 1.** What does the ATE represent in this particular problem?
-
-**1.** The difference between the probability of experiencing a cardiovascular event within one year if everyone in the population received the medication and the probability of experiencing the event if no one received it. If the medication has a protective effect, a negative ATE is expected.
-
-
-> **Question 2.** Why can the ATE not generally be calculated directly from observational data?
-
-**2.** Because observational data generally contain confounders, that is, covariates associated with both the treatment and the outcome of interest. If these are not accounted for, the estimated effect will not be the causal effect we want to study.
-
-> **Question 3.** Calculate the crude difference in the observed outcome proportion between treated and untreated individuals, $E[Y\mid A=1]-E[Y\mid A=0]$. Is this quantity necessarily equal to the ATE? Explain.
-
-**3.**
-
-```{r}
-data_treated <- data %>% filter(A==1)
-data_untreated <- data %>% filter(A==0)
-
-
-round(mean(data_treated$Y_Observed) - mean(data_untreated$Y_Observed),4)
-
-```
-No, because this value does not account for the confounders $X_1, X_2, X_3$.
 
 
 ## d) Estimating the propensity score
@@ -462,7 +463,7 @@ Based on this exercise, briefly explain:
 
 **1.** what population the IPW pseudo-population is intended to represent
 
-It is intended to represent a population in which the distribution of baseline covariates (confounders) is balanced across treatment groups. In this way, IPW aims to reproduce an important feature of a randomized controlled trial, where treatment assignment is independent of baseline characteristics.
+It is intended to represent two hypothetical scenarios: one in which all individuals in the sample receive treatment ($A=1$) and another in which all individuals receive no treatment ($A=0$). In this pseudo-population, the distribution of baseline covariates is balanced across treatment groups. In this way, IPW aims to reproduce an important feature of a randomized controlled trial, where treatment assignment is independent of baseline characteristics.
 
 
 **2.** which parts of the analysis rely on statistical modelling and which parts rely on causal assumptions
