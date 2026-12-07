@@ -49,12 +49,12 @@ dagify(
 ```
 
 
-> **Question 1.** Identify the causal effect of interest.
+> **Question 1.** Describe the causal effect of interest.
 
 **1.** The causal effect of interest is represented by the edge $A \rightarrow Y$, i.e the effect of the treatment (initiation of antihypertensive medication) on the outcome (occurrence of a cardiovascular event within one year)
 
 
-> **Question 2.** Identify the variable(s) that need to be adjusted for to estimate this effect. Identify the confounder(s), if any.
+> **Question 2.** Specify which variable(s) need to be adjusted for to estimate this effect. Indicate the confounder(s), if any.
 
 **2.** Since the covariates $X_1$,$X_2$ and $X_3$ affect both the treatment assignment and the outcome, they need to be adjusted for. Thus, $X_1$,$X_2$ and $X_3$ are confounders.
 
@@ -177,30 +177,10 @@ summary(data_untreated$propensity_score)
 
 ```
 
-> **Question 4.** Produce an appropriate visualization showing the propensity-score distributions in the two treatment groups.
+
+> **Question 4.** Visualize the distributions of the estimated propensity scores for treated and untreated individuals using overlapping histograms or density plots. Based on this, discuss whether there appears to be adequate overlap between the treatment groups and whether positivity problems may be present.
 
 **4.**
-
-```{r}
-
-# treated or untreated data
-
-data_treated <- data %>% filter(A==1)
-data_untreated <- data %>% filter(A==0)
-
-# visualize the estimated propensity scores
-
-hist(data_treated$propensity_score, main="Estimated propensity scores (treated individuals)")
-
-hist(data_untreated$propensity_score, main="Estimated propensity scores (untreated individuals)")
-
-
-```
-
-
-> **Question 5.** Based on the estimated propensity scores, discuss whether there appears to be adequate overlap between the treatment groups and whether positivity problems may be present.
-
-**5.**
 
 ```{r}
 # Visualize the overlap of estimated propensity scores
@@ -236,15 +216,8 @@ For estimation of the ATE, define the inverse probability weight for individual 
 ```{r}
 # Calculating the weights
 
-calculate_weight <- function(A, estimated_prop_score){
-  
-  w = (A/estimated_prop_score)+((1-A)/(1-estimated_prop_score))
-  
-  return(w)
-}
+weights <- (data$A/data$propensity_score)+((1-data$A)/(1-data$propensity_score))
 
-
-weights <- calculate_weight(data$A,data$propensity_score)
 data$IPW <- weights
 
 ```
@@ -265,7 +238,7 @@ summary(data$IPW)
 ```
 
 
-> **Question 4.** Visualize the weight distribution and identify whether any individuals receive particularly large weights.
+> **Question 4.** Visualize the weight distribution and assess whether any individuals receive particularly large weights.
 
 **4.**
 
@@ -277,7 +250,7 @@ The maximum weight was 6.980, indicating that no individual has a particularly h
 
 > **Question 5.** Explain the relationship between extreme propensity scores and extreme inverse probability weights.
 
-**5.** Extreme propensity scores can lead to extreme IPW weights when an individual receives a treatment assignment that the model estimated to be highly unlikely.
+**5.** Extreme propensity scores lead to extreme inverse probability weights only when the observed treatment assignment is highly unlikely given the individual's covariates. This occurs when a treated individual has a propensity score close to 0 or an untreated individual has a propensity score close to 1. In the opposite cases, the weights are close to 1.
 
 
 ## f) Checking covariate balance
@@ -289,42 +262,35 @@ An important purpose of weighting is to create a pseudo-population in which trea
 where $\bar X_a$ and $s_a^2$ denote the mean and variance of the covariate in treatment group $A=a$, respectively. For the weighted SMD, replace the group means with their weighted counterparts, while keeping the denominator based on the unweighted variances. Produce an appropriate visualization comparing covariate balance before and after weighting.
 
 ```{r}
-# function standardized mean difference (SMD) evaluation
-calculate_sdm <- function(covariate, treatment, ipw){
-  
-  if(length(ipw)==1){
-  
-  df <- as.data.frame(cbind(covariate, treatment))
-  
-  treated <- df %>% filter(treatment==1)
-  untreated <- df %>% filter(treatment==0)
-  
-  mean_treated <- mean(treated$covariate)
-  mean_untreated <- mean(untreated$covariate)
-  
-  var_treated <- var(treated$covariate)
-  var_untreated <- var(untreated$covariate)
-  
-  smd <- (mean_treated-mean_untreated)/(sqrt((var_treated+var_untreated)/2))
-  
-  return(smd)
+# function to calculate the standardized mean difference (SMD)
+calculate_smd <- function(covariate, treatment, ipw = NULL){
+
+  treated <- treatment == 1
+  untreated <- treatment == 0
+
+  # Calculate unweighted or weighted SMD
+  if(is.null(ipw)){
+
+    # No weights provided: calculate unweighted means
+    mean_treated <- mean(covariate[treated])
+    mean_untreated <- mean(covariate[untreated])
+
+  } else {
+
+    # Weights provided: calculate weighted means
+    mean_treated <- weighted.mean(covariate[treated], ipw[treated])
+    mean_untreated <- weighted.mean(covariate[untreated], ipw[untreated])
+
   }
-  
-  df <- as.data.frame(cbind(covariate, treatment,ipw))
-  
-  treated <- df %>% filter(treatment==1)
-  untreated <- df %>% filter(treatment==0)
-  
-  mean_treated <- weighted.mean(treated$covariate,treated$ipw)
-  mean_untreated <- weighted.mean(untreated$covariate,untreated$ipw)
-  
-  var_treated <- var(treated$covariate)
-  var_untreated <- var(untreated$covariate)
-  
-  smd <- (mean_treated-mean_untreated)/(sqrt((var_treated+var_untreated)/2))
-  
+
+  # Variances in the denominator
+  var_treated <- var(covariate[treated])
+  var_untreated <- var(covariate[untreated])
+
+  smd <- (mean_treated - mean_untreated) /
+    sqrt((var_treated + var_untreated)/2)
+
   return(smd)
-  
 }
 ```
 
@@ -338,15 +304,15 @@ calculate_sdm <- function(covariate, treatment, ipw){
 
 # X1
 
-SMD_x1 <- calculate_sdm(data$X1,data$A,ipw=F)
+SMD_x1 <- calculate_smd(data$X1,data$A)
 
 # X2
 
-SMD_x2 <- calculate_sdm(data$X2,data$A,ipw=F)
+SMD_x2 <- calculate_smd(data$X2,data$A)
 
 # X3
 
-SMD_x3 <- calculate_sdm(data$X3,data$A,ipw=F)
+SMD_x3 <- calculate_smd(data$X3,data$A)
 
 # Visualize covariate balance - Love Plot
 
@@ -377,15 +343,15 @@ ggplot(smd_data, aes(x = SMD, y = Covariate)) +
 
 # X1
 
-ipw_SMD_x1 <- calculate_sdm(data$X1,data$A,ipw=data$IPW)
+ipw_SMD_x1 <- calculate_smd(data$X1,data$A,ipw=data$IPW)
 
 # X2
 
-ipw_SMD_x2 <- calculate_sdm(data$X2,data$A,ipw=data$IPW)
+ipw_SMD_x2 <- calculate_smd(data$X2,data$A,ipw=data$IPW)
 
 # X3
 
-ipw_SMD_x3 <- calculate_sdm(data$X3,data$A,ipw=data$IPW)
+ipw_SMD_x3 <- calculate_smd(data$X3,data$A,ipw=data$IPW)
 
 # Visualize covariate balance
 
@@ -503,4 +469,4 @@ It is intended to represent a population in which the distribution of baseline c
 
 The use of IPW to estimate causal effects relies on causal assumptions, particularly conditional exchangeability, which states that the potential outcomes are independent of treatment assignment given the observed covariates. This assumption justifies using the propensity score $P(A=1\mid X)$ to construct weights that adjust for confounding.
 
-Statistical modelling, on the other hand, is involved in estimating the propensity scores through a logistic regression of treatment assignment on the baseline covariates $(A \sim X)$, as well as fitting the weighted logistic regression model for the outcome.
+Statistical modelling, on the other hand, is involved in estimating the propensity scores through a logistic regression of treatment assignment on the baseline covariates $(A \sim X)$.
