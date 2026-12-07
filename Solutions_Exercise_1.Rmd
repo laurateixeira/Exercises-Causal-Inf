@@ -438,6 +438,15 @@ EY1 <- predict(model_outcome,
 
 EY1
 
+
+# The same as doing the weighted mean
+
+a1 <- data$A==1
+
+EY1 <- weighted.mean(data$Y_Observed[a1],data$IPW[a1])
+
+EY1
+
 ```
 
 > **Question 2.** Estimate the mean counterfactual outcome under no treatment, $E[Y^0]$.
@@ -445,9 +454,11 @@ EY1
 **2.**
 
 ```{r}
-EY0 <- predict(model_outcome,
-               newdata = data.frame(A = 0),
-               type = "response")
+# subset individuals under no treatment
+a0 <- data$A==0
+
+# calculate the weighted mean
+EY0 <- weighted.mean(data$Y_Observed[a0],data$IPW[a0])
 
 EY0
 ```
@@ -476,7 +487,7 @@ The crude estimate was 0.0029, suggesting a slightly harmful effect of the medic
 
 This suggests that IPW successfully reduced the confounding bias and allowed to obtain an estimate close to the true causal effect, unlike the crude comparison.
 
-Some differences between the IPW estimate and the true ATE are expected due to sampling variability and estimation uncertainty, since both the propensity score and the outcome model involve estimated parameters.
+Some differences between the IPW estimate and the true ATE are expected due to sampling variability, including the uncertainty associated with the estimation of the propensity scores.
 
 
 ## h) Reflection
